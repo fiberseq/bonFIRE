@@ -26,5 +26,5 @@ dependencies:
   - r-data.table
   - r-devtools
   - r-r.utils
-  - fibertools-rs==0.13
+  - fibertools-rs==0.14
   - vg==1.76.1
