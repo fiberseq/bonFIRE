@@ -92,6 +92,26 @@ pixi run \
 
 And in place of `...` use all the normal Snakemake arguments for your workflow.
 
+## Run Test Example 
+
+This example test runs the multiple reference assembly mode on chr22 of 3 samples from the HPRC cohort. To run:
+1. Install bonFIRE as above
+2. Download data from s3:
+   ```bash
+   aws s3 sync --no-sign-request --endpoint-url https://s3.kopah.uw.edu s3://stergachis/public/bonFIRE/test_data/ .
+   ```
+3. In the config.yaml (or config_graph_provided.yaml), you may wish to modify output_dir, prefix, ft_path.
+4. In the folder to which the data were copied in step 2, run:
+```bash
+BONFIRE=/path/to/bonFIRE
+
+# to use the existing graph to run consensus peak calling:
+pixi run --manifest-path $BONFIRE/pixi.toml snakemake --configfile config_graph_provided.yaml --cores 8
+
+# to build graph and run consensus peak calling:
+pixi run --manifest-path $BONFIRE/pixi.toml snakemake --configfile config.yaml --cores 32
+```
+
 ## Consensus Peak Calling Approach
 
 bonFIRE is a computational tool designed to enable direct comparative analysis between Fiber-seq datasets (processed with FIRE). Its primary output is a matrix (and accompanying metadata), with sample-specific chromatin actuation values at a set of "consensus peaks" - genomic regions of interest where at least one input sample was accessible, and thus which may be of interest in a comparative analysis. Importantly, chromatin actuation need NOT be measured in a common genome reference space across input samples. Rather, a consensus peak can represent a set of homologous regions across multiple assemblies (or assembly haplotypes, for diploid inputs), identified via a pangenome graph-based approach described below. Notably, the set of consensus peaks defined here need not all exist in a single genome assembly, enabling comparative analysis at structurally complex regions which may be present in only a subset of input assemblies. 
