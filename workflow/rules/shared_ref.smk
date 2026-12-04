@@ -112,8 +112,10 @@ rule call_consensus_peaks:
             {output.ref_peaks_5col_w_peak_id_zipped}
         """
 
-# each run's values at each consensus peak: the pileup columns are found by name (the haplotype ones are
-# NA if the pileup has none), the rows overlapping a consensus peak kept, and one row per peak chosen
+# each run's values at each consensus peak: only the pileup rows near consensus peaks are read, through the pileup's
+# tabix index (without one, the whole pileup is read); the columns are found by name (the haplotype ones are NA if the
+# pileup has none); and one row per peak is chosen. The peaks are merged and padded by 1 bp only to choose which rows
+# to read; each row is then matched to every consensus peak it overlaps
 rule pileup_values_at_consensus_peaks:
     input:
         pileup=get_pileup,
@@ -123,7 +125,7 @@ rule pileup_values_at_consensus_peaks:
     conda:
         "../envs/env.yml"
     resources:
-        mem_mb=mem_for(4000),  # under 1 GB; 35-60 min for a 6 GB pileup
+        mem_mb=mem_for(4000),  # under 1 GB
         runtime=runtime_for(180)
     log:
         f"{log_dir}/pileup_values_at_consensus_peaks_{{run}}.log"
@@ -131,7 +133,15 @@ rule pileup_values_at_consensus_peaks:
         """
         exec > {log} 2>&1
         set -o pipefail
-        zcat {input.pileup} | awk -F'\\t' -v OFS='\\t' '
+        regions=$(mktemp --suffix=.bed)
+        tail -n +2 {input.consensus_peaks} | awk -F'\\t' -v OFS='\\t' '{{ s = $2 - 1; if (s < 0) s = 0; print $1, s, $3 + 1 }}' | LC_ALL=C sort -k1,1 -k2,2n | bedtools merge -i stdin > $regions
+        if [ -e {input.pileup}.tbi ] || [ -e {input.pileup}.csi ]; then
+            # the header line, then the rows; a row spanning two regions comes out once for each, one after the other
+            {{ tabix -H {input.pileup} | tail -n 1; tabix -R $regions {input.pileup} | uniq; }}
+        else
+            echo "No index for {input.pileup}; reading the whole pileup" >&2
+            zcat {input.pileup}
+        fi | awk -F'\\t' -v OFS='\\t' '
             NR == 1 {{
                 if ($1 !~ /^#/) {{ print "the pileup has no header line" > "/dev/stderr"; exit 1 }}
                 for (i = 1; i <= NF; i++) col[$i] = i
@@ -146,6 +156,7 @@ rule pileup_values_at_consensus_peaks:
             }}' \
         | bedtools intersect -a stdin -b {input.consensus_peaks} -wa -wb \
         | python3 {WORKFLOW_DIR}/scripts/shared_ref_max_score_per_consensus_peak.py {input.consensus_peaks} {wildcards.run} {output.values}
+        rm -f $regions
         """
 
 rule combine_max_score_outputs:

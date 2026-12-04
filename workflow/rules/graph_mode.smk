@@ -121,8 +121,6 @@ Ref_global_peaks_surjected_onto_all_asm = [f"{global_output_dir}/{sample}/Ref_gl
 NonRef_global_peaks_surjected_onto_all_asm = [f"{global_output_dir}/{sample}/NonRef_global_peaks_surjected_onto_asms/{sample}_NonRef_global_peaks_surjected_onto_{asm}.bed" for asm in unique_asms]
 combined_global_peaks_surjected_onto_all_asm = [f"{global_output_dir}/{sample}/Combined_global_peaks_surjected_onto_asms/{sample}_ALL_global_peaks_surjected_onto_{asm}.bed" for asm in unique_asms]
 
-run_modified_pileup=[f"{global_output_dir}/{sample}/run_pileup_counts/{run}_{asm}/{run}_{asm}_modified_pileup.bed" for run, asm in all_sample_pileup_pairs]
-
 overlap_outs=[f"{global_output_dir}/{sample}/run_pileup_counts/{run}_{asm}/{run}_{asm}_pileup_intervals_overlapping_peaks.bed" for run, asm in all_sample_pileup_pairs]
 
 max_score_per_consensus_peak=[f"{global_output_dir}/{sample}/run_pileup_counts/{run}_{asm}/{run}_{asm}_max_score_per_peak.bed" for run, asm in all_sample_pileup_pairs]
@@ -874,48 +872,38 @@ rule determine_previous_peak_for_nonRef_chrs:
             {input.ref_peaks}
         """
 
-rule subset_pileup_file:
-    input:
-        pileup=get_pileup,
-        graph_prefixes_input=graph_prefixes_input
-    output:
-        mod_pileup=temp(f"{global_output_dir}/{sample}/run_pileup_counts/{{run}}_{{asm}}/{{run}}_{{asm}}_modified_pileup.bed")
-    conda:
-        "../envs/env.yml"
-    resources:
-        mem_mb=mem_for(16000),
-        runtime=60
-    log:
-        f"{log_dir}/subset_pileup_file_{{run}}_{{asm}}.log"
-    shell:
-        """
-        exec > {log} 2>&1
-        sample_hap_name=$(awk -F'\t' -v a="{wildcards.asm}" '$2 == a {{ print $1 }}' {input.graph_prefixes_input})
-        if [[ $(echo "$sample_hap_name" | wc -l) -ne 1 || -z "$sample_hap_name" ]]; then
-            echo "Expected one entry for {wildcards.asm} in {input.graph_prefixes_input}, found: $sample_hap_name" >&2
-            exit 1
-        fi
-        zcat {input.pileup} | awk -F'\t' -v p="$sample_hap_name" 'index($1, p)' | cut -f1-6 > {output.mod_pileup}
-        """
-
+# each run's pileup rows at the consensus peaks on one of its assembly haplotypes. Only the rows near those peaks
+# are read, through the pileup's tabix index (FIRE writes one; without it the whole pileup is read). The peaks are
+# merged and padded by 1 bp only to choose which rows to read; every row is then matched to each consensus peak it
+# overlaps, so each peak is still evaluated on its own (process_intersection_file)
 rule intersect_peaks_and_pileup:
     input:
-        mod_pileup=rules.subset_pileup_file.output.mod_pileup,
+        pileup=get_pileup,
         peaks=rules.combined_Ref_and_NonRef_transferred_peak_files.output.bed_combined
     output:
         overlaps=temp(f"{global_output_dir}/{sample}/run_pileup_counts/{{run}}_{{asm}}/{{run}}_{{asm}}_pileup_intervals_overlapping_peaks.bed")
     conda:
         "../envs/env.yml"
     resources:
-        mem_mb=mem_for(16000),
-        runtime=60
+        mem_mb=mem_for(8000),
+        runtime=runtime_for(60)
     log:
         f"{log_dir}/intersect_peaks_and_pileup_{{run}}_{{asm}}.log"
     shell:
         """
         exec > {log} 2>&1
-        bedtools intersect -a {input.mod_pileup} -b {input.peaks} -wa -wb > {output.overlaps}
-        """    
+        set -o pipefail
+        regions=$(mktemp --suffix=.bed)
+        awk -F'\\t' -v OFS='\\t' '{{ s = $2 - 1; if (s < 0) s = 0; print $1, s, $3 + 1 }}' {input.peaks} | LC_ALL=C sort -k1,1 -k2,2n | bedtools merge -i stdin > $regions
+        if [ -e {input.pileup}.tbi ] || [ -e {input.pileup}.csi ]; then
+            # a pileup row spanning two regions comes out once for each, one after the other: uniq keeps one
+            if [ -s $regions ]; then tabix -R $regions {input.pileup} | uniq; fi
+        else
+            echo "No index for {input.pileup}; reading the whole pileup" >&2
+            zcat {input.pileup} | awk -F'\\t' 'NR == FNR {{ c[$1]; next }} ($1 in c)' <(cut -f1 $regions | sort -u) -
+        fi | cut -f1-6 | bedtools intersect -a stdin -b {input.peaks} -wa -wb > {output.overlaps}
+        rm -f $regions
+        """
 
 rule process_intersection_file:
     input:
