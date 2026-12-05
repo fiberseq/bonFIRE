@@ -126,7 +126,7 @@ Note, for a sample (or set of samples) processed against one diploid reference a
 
 The simplest case of bonFIRE takes as input Fiber-seq data from multiple samples which is mapped against a single common reference assembly (e.g. GRCh38). When each sample is processed via the FIRE pipeline, two relevant outputs are produced: a [sample].peaks.bed.gz file with accessibility peak coordinates indicated, and a [sample].pileup.bed.gz file with base level raw accessibility information. These two files (one per sample) are used to: <br>
 (1) Identify a set of consensus peaks: genomic regions where a peak was called in at least one sample (using [sample].peaks.bed.gz) <br>
-(2) Evaluate chromatin accessibility at these consensus peaks in each sample, whether or not a peak was originally called in that sample. (using [sample].pileup.bed.gz)
+(2) Evaluate chromatin accessibility at these consensus peaks in each sample, whether or not a peak was originally called in that sample. (using [sample].pileup.bed.gz, [sample].pileup.bed.gz.tbi)
 
 <img width="402" height="460" alt="New_Github_Figs-03" src="https://github.com/user-attachments/assets/723d062b-633d-4b8e-9b2a-ade27ec1ed9f" />
 
@@ -145,7 +145,7 @@ The multiple reference assembly mode conceptually parallels the common reference
 
 ## Shared reference assembly (simple) mode: inputs and outputs
 
-The main inputs to both bonFIRE modes are the single sample outputs of [FIRE](https://fiberseq.github.io/fire/run.html), generated using 'pixi run fire' (see **3.1 Running and installing** under the 3. FIRE on the left-hand side menu). Specifically, it will look for the *.peaks.bed.gz file and *.pileup.bed.gz file in the FIRE output folder indicated in the input file (described below). **Be sure that only one file in the folder provided has the suffixes above.**
+The main inputs to both bonFIRE modes are the single sample outputs of [FIRE](https://fiberseq.github.io/fire/run.html), generated using 'pixi run fire' (see **3.1 Running and installing** under the 3. FIRE on the left-hand side menu). Specifically, it will look for the *.peaks.bed.gz file, *.pileup.bed.gz, and *.pileup.bed.gz.tbi file in the FIRE output folder indicated in the input file (described below). **Be sure that only one file in the folder provided has the suffixes above.**
 
 Both modes above take in an input.txt file with sample information and a config.yaml. See sections below for mode-specific structure.
 
@@ -171,7 +171,7 @@ It should include one line per FIRE run, with a unique 'sample_name' (first colu
 
 Input file for this mode has just two columns (tab delimited): <br>
 **sample_name**: must be unique for each line. Can't contain '|' or ';' <br>
-**path_to_fire_output_folder**: full path to FIRE output folder for this sample, without a trailing /. It must contain exactly one *peaks.bed.gz and one *pileup.bed.gz file directly inside it (the pipeline stops and lists any folder that doesn't).
+**path_to_fire_output_folder**: full path to FIRE output folder for this sample, without a trailing /. It must contain exactly one *peaks.bed.gz, one *pileup.bed.gz, and one *pileup.bed.gz.tbi file directly inside it (the pipeline stops and lists any folder that doesn't).
 
 ### Shared reference assembly outputs (simple)
 (in [output_dir]/[prefix]/)
@@ -207,7 +207,7 @@ Graph construction is the most time intensive part of this pipeline and **does n
 - Construct graph and perform consensus peak calling <br>
 - Perform consensus peak calling with provided graph (This is safest to do with a graph generated via this pipeline!) <br>
   
-As with the common reference mode above, as input, option 2 and 3 require the outputs of [FIRE](https://fiberseq.github.io/fire/run.html), generated using 'pixi run fire' (see **3.1 Running and installing** under the 3. FIRE on the left-hand side menu). Specifically, it will look for the *.peaks.bed.gz file and *.pileup.bed.gz file in the FIRE output folder indicated in the input file (described below). **Be sure that only one file in the folder provided has the suffixes above.**
+As with the common reference mode above, as input, option 2 and 3 require the outputs of [FIRE](https://fiberseq.github.io/fire/run.html), generated using 'pixi run fire' (see **3.1 Running and installing** under the 3. FIRE on the left-hand side menu). Specifically, it will look for the *.peaks.bed.gz file, *.pileup.bed.gz, and *.pileup.bed.gz.tbi file in the FIRE output folder indicated in the input file (described below). **Be sure that only one file in the folder provided has the suffixes above.**
 
 bonFIRE requires an **input file** and a **config file**. 
 
@@ -221,7 +221,7 @@ The input file for this mode include one line per FIRE run, with a unique 'sampl
 
 Input file columns (tab delimited): <br>
 **sample_name**: must be unique for each line. Can't contain '|' or ';'. It may be useful for downstream analysis to include any associated info (e.g. tissue, condition, etc.) in this name for parsing in downstream steps. This name will not be used in the graph construction step. <br>
-**path_to_fire_output_folder**: full path to FIRE output folder for this sample, without a trailing /. It must contain exactly one *peaks.bed.gz and one *pileup.bed.gz file directly inside it (the pipeline stops and lists any folder that doesn't). If generating graph only, put NA here. <br>
+**path_to_fire_output_folder**: full path to FIRE output folder for this sample, without a trailing /. It must contain exactly one *peaks.bed.gz, one *pileup.bed.gz, and one *pileup.bed.gz.tbi file directly inside it (the pipeline stops and lists any folder that doesn't). If generating graph only, put NA here. <br>
 **hap1_orig_subtag** & **hap2_orig_subtag**: This is any substring that can be used to differentiate hap1 chromosome names from hap2 chromosome names. These can be found anywhere in the chromosome name. (e.g. h1/h2, #1#/#2#, MATERNAL/PATERNAL, etc.) <br>
 **hap1_in_graph** & **hap2_in_graph**: These are the prefixes used for each haplotype in the graph. I commonly use \[donor-id\]_1 and \[donor-id\]_2. ** If multiple lines of this input file are associated with the same assembly (e.g. multiple tissue samples per donor), these values should be identical in those lines. This way, each unique assembly will only appear in the graph once. <br>
 **hap1_fasta_path** & **hap2_fasta_path**: path to hap1 and hap2 assembly fasta files. Make sure unassigned contigs are not included in these files, and all contigs that are included can be distinguished by **hap1_orig_subtag** & **hap2_orig_subtag**. Lines that share an assembly must have the exact same path (not just an identical copy of the file); otherwise that assembly is added to the graph more than once.
