@@ -44,6 +44,7 @@ pixi install
 
 ### 4. Build fibertools from GitHub
 
+UPDATE: This issue has been fixed on fibertools v0.14.0, which has now been released. The new environment files (workflow/envs) in the repo point to this version, so as long you have pulled the latest version, you do not need to build fibertools or specify a path in the config file. Comment out this line or remove it entirely.
 
 There are several bug fixes on the fibertools `main` branch ([3ba4545](https://github.com/fiberseq/fibertools-rs/commit/3ba4545)) that are not yet in the released version on bioconda. It is safest to build `ft` from GitHub and give its path as `ft_path` in the config. This needs Rust (install it with [rustup](https://rustup.rs) if `cargo` isn't available). (This build requires a recent version of Rust; if the build fails with 'upgrade rustc or select compatible dependency versions', run rustup update stable and try again.)
 
